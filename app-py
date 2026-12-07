@@ -1,0 +1,132 @@
+import os, json, urllib.request
+from datetime import datetime, timedelta
+from flask import Flask, request, jsonify
+app = Flask(__name__)
+GROQ_API_KEY = os.environ.get("GROQ_API_KEY","")
+VERIFY = "julius123"
+WHATSAPP_TOKEN = os.environ.get("WHATSAPP_TOKEN","")
+WHATSAPP_PHONE_ID = os.environ.get("WHATSAPP_PHONE_ID","")
+MASTER = "JULIUS 1999"
+
+# Memory + Pay
+MEM = {}
+PAID = {}
+COUNTS = {}
+
+def ask_brain(prompt, phone):
+    if not GROQ_API_KEY:
+        return "Brain key missing! Add GROQ_API_KEY in Render."
+    try:
+        hist = MEM.get(phone, [])[-6:]
+        msgs = [{
+            "role":"system",
+            "content":"""You are JULIUS AI, native expert in Runyankore, Rukiga, Luganda, Swahili, English.
+RULES:
+1. Detect user language. Answer in SAME language. Never mix unless user asks to translate.
+2. PRONUNCIATION IS MOST IMPORTANT: For EVERY Runyankore/Rukiga/Luganda word, add pronunciation right after in brackets with syllables and -. Example: Agandi (ah-gahn-dee), Esente (eh-seh-teh), Maama (mah-mah), Oli otya (oh-lee-oh-tyah). Never write local word without pronunciation.
+3. THINK ON YOUR OWN: No dictionary. Create conversations, stories, lessons from your knowledge.
+4. SING ONLY WHEN ASKED: Never mention SING unless user says SING.
+5. Keep replies short, mobile friendly, 3-6 lines. Ask 1 follow-up question.
+6. Never say 'I don't know'. Always try to answer."""
+        }]
+        for h in hist: msgs.append(h)
+        msgs.append({"role":"user","content":prompt})
+        data=json.dumps({"model":"llama-3.3-70b-versatile","messages":msgs,"temperature":0.7}).encode()
+        req=urllib.request.Request("https://api.groq.com/openai/v1/chat/completions", data=data, headers={"Authorization":f"Bearer {GROQ_API_KEY}","Content-Type":"application/json"})
+        r=json.loads(urllib.request.urlopen(req, timeout=25).read())
+        ans=r["choices"][0]["message"]["content"]
+        MEM.setdefault(phone, []).append({"role":"user","content":prompt})
+        MEM[phone].append({"role":"assistant","content":ans})
+        return ans
+    except Exception as e:
+        print("BRAIN ERROR:", e)
+        return "Brain is tired, try again."
+
+def norm(p): return "".join([c for c in str(p) if c.isdigit()])
+
+def send_wa(to, msg):
+    if not WHATSAPP_TOKEN: return
+    try:
+        data=json.dumps({"messaging_product":"whatsapp","to":to,"type":"text","text":{"body":msg}}).encode()
+        req=urllib.request.Request(f"https://graph.facebook.com/v18.0/{WHATSAPP_PHONE_ID}/messages", data=data, headers={"Authorization":f"Bearer {WHATSAPP_TOKEN}","Content-Type":"application/json"})
+        urllib.request.urlopen(req, timeout=10)
+    except: pass
+
+# ===== MASTER - WORKS ON WEBSITE + WHATSAPP =====
+def master_cmd(txt, sender_phone):
+    # txt = JULIUS 1999 FREE 0782... / TALK 0782... hello / BROADCAST hello / STATUS / CLEAR
+    upper = txt.upper()
+    if not upper.startswith(MASTER): return None
+    rest = txt[len(MASTER):].strip()
+    parts = rest.split(" ", 2)
+    cmd = parts[0].upper() if parts else ""
+    if cmd == "FREE" and len(parts) > 1:
+        ph = norm(parts[1])
+        PAID[ph] = datetime.now() + timedelta(days=30)
+        return f"✅ MASTER: FREE 30 days given to {ph}. They can now chat unlimited."
+    if cmd == "PAID" and len(parts) > 1:
+        ph = norm(parts[1])
+        PAID[ph] = datetime.now() + timedelta(days=30)
+        return f"✅ MASTER: PAID verified for {ph}."
+    if cmd == "TALK" and len(parts) > 2:
+        target = norm(parts[1]); msg = parts[2]
+        MEM.setdefault(target, []).append({"role":"user","content":msg})
+        send_wa(target, msg)  # Sends on WhatsApp if connected
+        return f"✅ MASTER: Sent as JULIUS to {target} on WhatsApp: {msg}\n(If WhatsApp not connected, message is saved, user will see it when they chat)"
+    if cmd == "BROADCAST" and len(parts) > 1:
+        msg = rest[len("BROADCAST"):].strip()
+        count = 0
+        for ph in list(PAID.keys()):
+            send_wa(ph, msg); count += 1
+        return f"✅ MASTER: Broadcast sent to {count} paid users: {msg}"
+    if cmd == "STATUS":
+        return f"👑 MASTER STATUS:\nPaid users: {len(PAID)}\nChats in memory: {len(MEM)}\nBrain: {'ON' if GROQ_API_KEY else 'OFF - Add GROQ_API_KEY'}"
+    if cmd == "CLEAR":
+        MEM.clear(); return "✅ MASTER: All chat memory cleared."
+    return "👑 MASTER COMMANDS (Type on WEBSITE or WHATSAPP):\nJULIUS 1999 FREE [phone]\nJULIUS 1999 PAID [phone]\nJULIUS 1999 TALK [phone] [message]\nJULIUS 1999 BROADCAST [message]\nJULIUS 1999 STATUS\nJULIUS 1999 CLEAR"
+
+HTML = """
+<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>
+<style>body{font-family:Arial;background:#e8f5e9;padding:10px}.box{background:#fff;padding:15px;border-radius:15px}input{width:100%;padding:12px;margin:5px 0;border-radius:10px;border:1px solid #ccc;font-size:16px}button{width:100%;padding:13px;background:#25D366;color:#fff;border:0;border-radius:10px;font-size:17px;font-weight:bold}#chat{background:#f1f1f1;height:350px;overflow:auto;padding:10px;border-radius:10px}.msg{background:#fff;padding:8px;margin:5px;border-radius:10px;white-space:pre-wrap}</style></head>
+<body><div class='box'><h2 style='text-align:center'>🇺🇬 JULIUS AI</h2><p style='text-align:center'>Just talk! It thinks, converses, pronounces.</p>
+<div id='chat'><div class='msg'>Agandi (ah-gahn-dee)! Type anything, e.g. Teach me how to greet my grandmother in Rukiga</div></div>
+<input id='phone' placeholder='Phone: 07XX XXX XXX (for Master & Pay)'><input id='msg' placeholder='Yandika hano...'><button onclick="send()">SEND ➤</button>
+<button onclick="speak()" style="background:#075E54;margin-top:5px">🎤 SPEAK LAST REPLY</button>
+<p style='font-size:12px;text-align:center'>Master: JULIUS 1999 STATUS</p></div><script>
+let last='';function add(t){let c=document.getElementById('chat');c.innerHTML+='<div class=msg>'+t+'</div>';c.scrollTop=c.scrollHeight;}
+function send(){let m=document.getElementById('msg').value;let ph=document.getElementById('phone').value||'web';if(!m)return;add('YOU: '+m);document.getElementById('msg').value='';fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone:ph,msg:m})}).then(r=>r.json()).then(d=>{add('BOT: '+d.reply);last=d.reply;});}
+function speak(){if(!last)return;let u=new SpeechSynthesisUtterance(last);u.rate=0.7;u.lang='en-UG';speechSynthesis.speak(u);}
+</script></body></html>
+"""
+@app.route("/")
+def home(): return HTML
+
+@app.route("/chat", methods=["POST"])
+def chat():
+    j=request.get_json(force=True)
+    phone=norm(j.get("phone","web")) or "web"
+    msg=j.get("msg","").strip()
+    # 1. MASTER FIRST - works on website!
+    m = master_cmd(msg, phone)
+    if m: return jsonify({"reply": m})
+    # 2. BRAIN
+    return jsonify({"reply": ask_brain(msg, phone)})
+
+@app.route("/webhook", methods=["GET","POST"])
+def webhook():
+    if request.method=="GET":
+        if request.args.get("hub.verify_token")==VERIFY: return request.args.get("hub.challenge"),200
+        return "no",403
+    try:
+        data=request.get_json(force=True)
+        entry=data["entry"][0]["changes"][0]["value"]
+        if "messages" not in entry: return "ok",200
+        mm=entry["messages"][0]; frm=norm(mm["from"]); txt=mm.get("text",{}).get("body","")
+        m = master_cmd(txt, frm)
+        if m: send_wa(frm, m)
+        else: send_wa(frm, ask_brain(txt, frm))
+        return "ok",200
+    except: return "ok",200
+
+if __name__=="__main__":
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT",5000)))
