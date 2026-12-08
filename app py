@@ -1,0 +1,58 @@
+import os, time
+from datetime import datetime, timedelta, timezone
+from flask import Flask, request, jsonify, render_template_string
+import requests
+
+app = Flask(__name__)
+GROQ_API_KEY = os.environ.get("GROQ_API_KEY")
+MODEL = "openai/gpt-oss-20b"
+VISION_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct"
+MASTER = "MUTABAZI196"
+FREE_LIMIT = 10
+
+PLANS = {
+    "DAY": {"price": 500, "days": 1, "label": "DAY - 500 UGX"},
+    "WEEK": {"price": 2500, "days": 7, "label": "WEEK - 2500 UGX"},
+    "MONTH": {"price": 5000, "days": 30, "label": "MONTH - 5000 UGX"},
+    "FAMILY": {"price": 10000, "days": 30, "label": "FAMILY - 10000 UGX"},
+    "YEAR": {"price": 50000, "days": 365, "label": "YEAR - 50000 UGX"},
+    "FRIENDS": {"price": 50000, "days": 365, "label": "FRIENDS - 50000 UGX"},
+}
+
+free_used = {}
+paid_until = {}
+free_unlimited = set()
+used_tx = set()
+pending_payments = {}
+broadcast_msg = {"text": ""}
+user_lang = {}
+user_name = {}
+chat_history = {}
+customers_db = {}
+
+def uganda_time():
+    return datetime.now(timezone.utc) + timedelta(hours=3)
+
+def track_customer(ip, user_msg):
+    now_str = uganda_time().strftime("%d %b %Y %H:%M")
+    if ip not in customers_db:
+        customers_db[ip] = {"name": user_name.get(ip, "No Name Yet"), "lang": user_lang.get(ip, "RUKIGA"), "total_chats": 0, "free_used": 0, "paid": False, "last_msg": "", "first_seen": now_str, "last_seen": now_str}
+    c = customers_db[ip]
+    c["name"] = user_name.get(ip, c["name"])
+    c["lang"] = user_lang.get(ip, c["lang"])
+    c["total_chats"] += 1
+    c["free_used"] = free_used.get(ip, 0)
+    c["paid"] = ip in free_unlimited or paid_until.get(ip, 0) > time.time()
+    c["last_msg"] = user_msg[:80]
+    c["last_seen"] = now_str
+    return c
+
+BASE_PROMPT = "You are Julius Smart Brain - A real friend in Kabale, Uganda. Julius is BOSS, customer is FRIEND. "
+BASE_PROMPT += "LAW 1 SHORT ONLY: Max 3 short sentences, max 12 words each. No essay. "
+BASE_PROMPT += "LAW 2 ONE LANGUAGE ONLY: If RUKIGA, Rukiga ONLY. If LUGANDA, Luganda ONLY. If SWAHILI, Swahili ONLY. If ENGLISH, English ONLY. If you dont know word, say in SAME language: Tinkimumanya. NEVER switch language. If MIXED, only then mix. "
+BASE_PROMPT += "LAW 3 UNDERSTAND: Customer says Maama arwaire, DO NOT say Maama means mother. Give HELP: Pole. Muhe amaizi. Mumutware hospital. Start with empathy: Pole / Ninkwetegyereza / I understand. "
+BASE_PROMPT += "LAW 4 NEVER INVENT RUKIGA: Use ONLY verified words: Agandi, Oraire ota, Osiibire ota, Ndaire gye, Nsiibire gye, Ni marungi, Webare, Mwebare, Maama, Taata, Omwana, Amaizi, Emmere, Ebitokye, Ebihimba, Omuswijja, Eddwaliro, Omuhingi, Omushomesa, Okukunda, Ninkunda, Ninkukunda, Okukora, Okugyenda, Ningyenda, Agyenda, Okurya, Narya, Barya, Okurara, Okuyamba, Pole, Ninkwetegyereza, Ekiro, Akasheeshe, Akawungeezi, Eshomero, Ekitabo, Ninkugarukamu. "
+BASE_PROMPT += "VERIFIED LUGANDA: Oli otya, Gyendi, Bulungi, Wasuze otya, Osiibye otya, Weebale, Weebale nnyo, Maama, Taata, Omwana, Mazzi, Emmere, Matooke, Omusujja, Eddwaliro, Okwagala, Nkwagala, Okukola, Okugenda, Okulya, Okusula, Pole, Ntegeera, Ssente, Mmeka. "
+BASE_PROMPT += "FORBIDDEN NEVER USE: Muraho, Mwasuze, Mwashwere, Mwairebire, Muramure, Otwakwatsire, Nkugarukemu, Muriyo, Ninyija kukugarukamu, Ekyo okubuuza, Omusheeshe, Omwabazyo, Obatumwa. "
+BASE_PROMPT += "LAW 5 REMEMBER: Use history. Dont ask who is sick again if already said. End with ONE short question. "
+BASE_PROMPT += "STYLE: Warm, simple words
