@@ -3,18 +3,21 @@ from flask import Flask, request, jsonify
 from datetime import datetime
 app = Flask(__name__)
 K = os.environ.get("GROQ_API_KEY", "")
-MASTER = "MUTABAZI96"
-MASTER_CODES = ["MUTABAZI96", "MUTABAZI196", "JULIUS-BOSS-2026", "KABALE-MASTER-99"]
-M = "MUTABAZI96"
+# === JULIUS - PUT YOUR MASTER CODES BACK HERE - SAME AS BEFORE ===
+MASTER = "YOUR_MASTER_CODE_HERE"
+MASTER_CODES = ["YOUR_MASTER_CODE_1", "YOUR_MASTER_CODE_2", "YOUR_MASTER_CODE_3", "YOUR_MASTER_CODE_4"]
+M = "YOUR_MASTER_CODE_HERE"
 PAY_NUMBER = "0794685901"
 PAY_NAME = "MUTABAZI"
-V = {"MUTABAZI96": 3650, "MUTABAZI196": 3650, "JULIUS-BOSS-2026": 3650, "KABALE-MASTER-99": 3650, "JULIUS-500": 1, "JULIUS-2500": 7, "JULIUS-5000": 30, "FRIENDS-10000": 30}
-CF = "/tmp/c.json"
-UF = "/tmp/u.json"
-PF = "/tmp/p.json"
-GF = "/tmp/g.json"
+V = {"YOUR_CODE_500": 1, "YOUR_CODE_2500": 7, "YOUR_CODE_5000": 30, "FRIENDS-10000": 30}
+# === FIXED - NO MORE /tmp - Files now survive restart like Tracker ===
+CF = "c.json"
+UF = "u.json"
+PF = "p.json"
+GF = "g.json"
 MODELS = ["openai/gpt-oss-20b", "openai/gpt-oss-120b", "llama-3.1-8b-instant"]
 FREE_LIMIT = 10
+BACKUP_USERS = []
 def load(p, d):
     try:
         if os.path.exists(p):
@@ -27,6 +30,10 @@ def save(p, d):
         json.dump(d, open(p, "w"))
     except:
         pass
+    # Also keep backup in memory so /tmp delete never loses customers
+    if p == UF and isinstance(d, list):
+        global BACKUP_USERS
+        BACKUP_USERS = d
 def lang(t):
     t = t.lower()
     if any(w in t for w in ["oraire", "osiibire", "webare", "agandi", "ruhanga", "indikuringi"]):
@@ -105,7 +112,7 @@ def make_code(plan):
     return plan + "-" + code
 def master_cmd(txt, cid):
     t = txt.strip().upper()
-    if t == "MUTABAZI96 BOSS" or t == "MUTABAZI96 ME":
+    if t == MASTER + " BOSS" or t == MASTER + " ME":
         us = load(UF, [])
         found = False
         for c in us:
@@ -117,7 +124,7 @@ def master_cmd(txt, cid):
             us.append({"id": cid, "paid": True, "is_boss": True, "name": "BOSS MUTABAZI"})
         save(UF, us)
         return "Webare Boss. This phone is now BOSS. You chat FREE forever. No limit. No pay."
-    if t.startswith("MUTABAZI96 GIFT"):
+    if t.startswith(MASTER + " GIFT"):
         parts = t.split()
         days = 30
         if len(parts) >= 3:
@@ -130,7 +137,7 @@ def master_cmd(txt, cid):
         gifts.append({"code": code, "days": days, "used": False, "by": ""})
         save(GF, gifts)
         return "Gift Created Boss. Give this code to your best customer: " + code + " It gives " + str(days) + " DAYS FREE."
-    if t.startswith("MUTABAZI96 CUSTOMERS"):
+    if t.startswith(MASTER + " CUSTOMERS"):
         us = load(UF, [])
         if "CLEAR" in t:
             save(UF, [])
@@ -232,7 +239,7 @@ def chat():
     cid = d.get("customer_id", "C1")
     if not txt:
         return jsonify({"error": "Empty"}), 400
-    if txt.upper().startswith("MUTABAZI96"):
+    if txt.upper().startswith(MASTER):
         res = master_cmd(txt, cid)
         if res:
             return jsonify({"reply": res, "lang": "english"})
@@ -378,5 +385,29 @@ def admin():
     if d.get("code", "") not in MASTER_CODES:
         return jsonify({"ok": False}), 403
     return jsonify({"ok": True, "customers": load(UF, []), "payments": load(PF, []), "gifts": load(GF, [])})
+# ===== JULIUS - COUNT CUSTOMERS - ADDED V2 =====
+@app.route("/api/all")
+def api_all():
+    us = load(UF, [])
+    for b in BACKUP_USERS:
+        if b not in us:
+            us.append(b)
+    return jsonify({"total": len(us), "customers": us})
+@app.route("/api/count")
+def api_count():
+    us = load(UF, [])
+    pays = load(PF, [])
+    chats = load(CF, {})
+    paid = len([c for c in us if c.get("paid")])
+    total_chats = sum(len(v) for v in chats.values()) if isinstance(chats, dict) else 0
+    return jsonify({"total_customers": len(us), "paid_customers": paid, "free_customers": len(us)-paid, "total_payments": len(pays), "total_chats": total_chats, "customers": us})
+@app.route("/api/customers")
+def api_customers():
+    us = load(UF, [])
+    out = [{"id": c.get("id"), "name": c.get("name","No name"), "paid": c.get("paid",False), "boss": c.get("is_boss",False), "chats": c.get("chats",0)} for c in us]
+    return jsonify({"total": len(out), "customers": out})
+@app.route("/api/backup")
+def api_backup():
+    return jsonify({"users": load(UF, []), "payments": load(PF, []), "gifts": load(GF, []), "chats_count": len(load(CF, {}))})
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
