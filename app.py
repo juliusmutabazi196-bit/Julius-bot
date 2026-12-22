@@ -21,19 +21,14 @@ def save(p, d):
     except: pass
     if p == UF and isinstance(d, list):
         global BACKUP_USERS; BACKUP_USERS = d
-
-# CLEAN WORDS - Remove all symbols
 def clean_text(t):
     if not t: return ""
     t = t.replace("**","").replace("___","").replace("---","").replace("###","").replace("##","")
     t = re.sub(r'^#+\s*', '', t, flags=re.MULTILINE)
     t = re.sub(r'^\s*[-*•]\s+', '', t, flags=re.MULTILINE)
     t = t.replace("*","").replace("#","")
-    # Remove extra blank lines
     lines=[l.strip() for l in t.split("\n")]
     return "\n".join([l for l in lines if l!=""]).strip()
-
-# KNOWLEDGE IN BRAIN - NOT SHOWN ON SCREEN
 KNOWLEDGE = {
  "agriculture": "SOIL: Loam best, Clay sticky, Sandy loose. CROPS: Maize 75x30cm NPK plus Urea, Beans 50x10cm DAP, Cassava 1x1m, Bananas 3x3m mulch plus manure, Tomatoes stake plus spray blight. LIVESTOCK: Chicken Newcastle vaccine every 3 months, Goats deworm 3 months, Cattle dip ticks weekly. PESTS: Fall Armyworm neem, Banana Wilt remove and burn. FERTILIZER: Manure 1 to 2 tons per acre, NPK 50kg per acre, Urea 25kg per acre.",
  "education": "PLE UCE UACE: Maths step by step, Science What Where Why Example, English grammar, SST, Bible stories. Teach slowly, give examples from Uganda, give practice questions plus answers.",
@@ -49,18 +44,23 @@ def get_knowledge(txt):
     if any(w in t for w in ["sick","fever","malaria","health","headache","wound"]): out+="\nHEALTH: "+KNOWLEDGE["health"]
     if any(w in t for w in ["phone","data","bundle","airtel","mtn","whatsapp","code","network"]): out+="\nTECH: "+KNOWLEDGE["tech"]
     return out
+# ONLY 3 LANGUAGES - NO LUGANDA NO SWAHILI
 def lang(t):
     t=t.lower()
-    if any(w in t for w in ["oraire","osiibire","webare","agandi","ruhanga","indikuringi"]): return "rukiga"
-    if any(w in t for w in ["oli otya","gyebale","katonda"]): return "luganda"
-    if any(w in t for w in ["habari","asante","karibu"]): return "swahili"
+    if any(w in t for w in ["runyankore","ankole","mbarara","ninyetegereza"]): return "runyankore"
+    if any(w in t for w in ["rukiga","kabale","kusiima","nyetegereza"]): return "rukiga"
+    if any(w in t for w in ["agandi","oraire","osiibire","webare","ruhanga","indikuringi","eizina"]): return "rukiga"
     return "english"
 def prompt(lg):
-    if lg=="rukiga": base="You are JULIUS teacher in Kabale. Reply ONLY in Rukiga Baibuli spelling. NEVER use Luganda Swahili English words. Use Agandi Webare Ruhanga. Explain step by step. Give full answer."
-    elif lg=="luganda": base="You are JULIUS teacher. Reply ONLY in Luganda. NEVER use Rukiga Swahili English words. Use Oli otya Gyebale Katonda. Explain step by step."
-    elif lg=="swahili": base="You are JULIUS teacher. Reply ONLY in Swahili. NEVER use Rukiga Luganda English words. Use Habari Asante Mungu. Explain step by step."
-    else: base="You are JULIUS teacher in Kabale. Reply ONLY in English. NEVER use Rukiga Luganda Swahili words. Explain step by step. Maths Step 1 Step 2 Answer. Science What Where Why Example. Give full smart answer."
-    return base+"\nYOU KNOW: Agriculture Education Business Health Tech Uganda. Use knowledge when asked."+"\nCLEAN WORDS ONLY: NEVER use symbols like star star, hash, dash dash dash, star, bullet. Use clean plain words only. Write like teacher talking. Simple sentences. New line for new point. No markdown. No emojis. No mixing languages."
+    banned = "\nBANNED WORDS - NEVER USE LUGANDA OR SWAHILI WORDS: Okukora, amaso, ekintu, obulungi, okusaba, oli otya, gyebale, katonda, ssebo, ssente, omuntu, emirimu, habari, asante, karibu, mungu, kujifunza. If you use them answer is WRONG."
+    clean_rule = "\nCLEAN WORDS ONLY: NEVER use symbols like star star, hash, dash dash dash, star, bullet. Use clean plain words only. Write like teacher talking. Simple sentences. New line for new point. No markdown. No emojis. No mixing languages."
+    if lg=="runyankore":
+        base="You are JULIUS teacher in Mbarara, Ankole. Reply ONLY in pure Runyankore. NEVER use Luganda, Rukiga, Swahili, English words. Use Agandi, Osiibire ota, Webare munonga, Ruhanga, Eizina ryangye ni, Ninyetegereza, Ekyo, Nkukunda. Runyankore words: Okuhigira means to learn, Eishomo means lesson, Ekitabu means book, Omwana means child, Omushaija means man, Omukazi means woman, Enju means house, Amaizi means water, Ebyokurya means food. Explain step by step in Runyankore. Give full answer."
+    elif lg=="rukiga":
+        base="You are JULIUS teacher in Kabale, Rukiga. Reply ONLY in pure Rukiga Baibuli spelling. NEVER use Luganda, Runyankore, Swahili, English words. Use Agandi, Osiibire ota, Webare kusiima, Ruhanga, Eizina ryangye ni, Nyetegereza, Eki, Nkukunda. Rukiga words: Okuhigira means to learn, Eishomo means lesson, Ekitabu means book, Omwana means child, Omushaija means man, Omukazi means woman, Enju means house, Amaizi means water, Ebyokurya means food. Explain step by step in Rukiga. Give full answer."
+    else:
+        base="You are JULIUS teacher in Kabale. Reply ONLY in English. NEVER use Rukiga, Runyankore, Luganda, Swahili words. Explain step by step. Maths Step 1 Step 2 Answer. Science What Where Why Example. Give full smart answer."
+    return base+banned+clean_rule+"\nYOU KNOW: Agriculture Education Business Health Tech Uganda. Use knowledge when asked."
 def brain(txt, lg, cid):
     if not K: return "Owner has not added GROQ API KEY in Render."
     hs=load(CF,{}).get(cid,[])[-8:]
@@ -72,7 +72,7 @@ def brain(txt, lg, cid):
     hd={"Authorization":"Bearer "+K,"Content-Type":"application/json"}
     for model_name in MODELS:
         try:
-            pl={"model":model_name,"messages":ms,"temperature":0.7,"max_tokens":800}
+            pl={"model":model_name,"messages":ms,"temperature":0.5,"max_tokens":800}
             r=requests.post("https://api.groq.com/openai/v1/chat/completions",headers=hd,json=pl,timeout=40)
             j=r.json()
             if "choices" in j: return clean_text(j["choices"][0]["message"]["content"])
@@ -123,7 +123,6 @@ def master_cmd(txt, cid):
         return out
     if t==MASTER: return "MASTER MENU: FREE, BROADCAST, TALK, BACK, BOSS, GIFT, CUSTOMERS"
     return None
-
 @app.route("/")
 def home(): return send_from_directory('.', 'index.html')
 @app.route("/health")
@@ -140,19 +139,20 @@ def chat():
     lg=lang(txt); ch=load(CF,{}); user_count=sum(1 for m in ch.get(cid,[]) if m["who"]=="user")
     us=load(UF,[]); paid=any(c["id"]==cid and c.get("paid") for c in us)
     if user_count>=FREE_LIMIT and not paid:
-        if lg=="rukiga": msg="Webare munonga. Okozeze obusente bwawe 10. Send 500 to 0794685901 MTN MoMo MUTABAZI, copy Transaction ID and unlock."
-        elif lg=="luganda": msg="Webale nyo. Okozeze obubaka 10. Send 500 to 0794685901 MTN MoMo MUTABAZI"
+        if lg=="runyankore": msg="Webare munonga. Okozeze obusente bwawe 10. Send 500 to 0794685901 MTN MoMo MUTABAZI, copy Transaction ID and unlock."
+        elif lg=="rukiga": msg="Webare kusiima. Okozeze obusente bwawe 10. Send 500 to 0794685901 MTN MoMo MUTABAZI, copy Transaction ID and unlock."
         else: msg="Thank you. Your 10 FREE messages finished. Send 500 to 0794685901 MTN MoMo MUTABAZI, copy Transaction ID and unlock."
         return jsonify({"reply":msg,"lang":lg,"need_pay":True})
     rp=brain(txt,lg,cid)
-    # SAVE EVERY MESSAGE + REPLY
     if cid not in ch: ch[cid]=[]
     ch[cid].append({"who":"user","text":txt,"time":datetime.now().strftime("%Y-%m-%d %H:%M:%S")})
     ch[cid].append({"who":"ai","text":rp,"time":datetime.now().strftime("%Y-%m-%d %H:%M:%S")})
     save(CF,ch)
     left=FREE_LIMIT-(user_count+1)
     if left>=0 and not paid:
-        rp+= "\n\nObusente obusigaire: "+str(left) if lg=="rukiga" else "\n\nFree left: "+str(left)
+        if lg=="runyankore": rp+="\n\nObusente obusigaire: "+str(left)
+        elif lg=="rukiga": rp+="\n\nObusente obusigaire: "+str(left)
+        else: rp+="\n\nFree left: "+str(left)
     return jsonify({"reply":rp,"lang":lg})
 @app.route("/api/history", methods=["GET","POST"])
 def history():
@@ -163,10 +163,9 @@ def scan_image():
     d=request.get_json() or {}; photo=d.get("photo",""); to_lang=d.get("to","rukiga"); mode=d.get("mode","answer"); cid=d.get("customer_id","C1")
     if not photo or not photo.startswith("data:image"): return jsonify({"error":"No photo. Take clear photo again."}),400
     if not K: return jsonify({"error":"Add GROQ API KEY in Render"}),400
-    if to_lang=="rukiga": lang_rule="Reply ONLY in Rukiga Baibuli spelling. NEVER use Luganda Swahili or English words. NO MIXING. Clean words only, no symbols like star star hash dash."
-    elif to_lang=="luganda": lang_rule="Reply ONLY in Luganda. NEVER use Rukiga Swahili or English words. NO MIXING. Clean words only, no symbols."
-    elif to_lang=="swahili": lang_rule="Reply ONLY in Swahili. NEVER use Rukiga Luganda or English words. NO MIXING. Clean words only, no symbols."
-    else: lang_rule="Reply ONLY in English. NEVER use Rukiga Luganda or Swahili words. NO MIXING. Clean words only, no symbols."; to_lang="english"
+    if to_lang=="runyankore": lang_rule="Reply ONLY in pure Runyankore. NEVER use Luganda, Rukiga, Swahili, English. BANNED Luganda words: Okukora, amaso, ekintu, obulungi, okusaba, oli otya, gyebale, katonda. NO MIXING. Clean words, no symbols."
+    elif to_lang=="rukiga": lang_rule="Reply ONLY in pure Rukiga. NEVER use Luganda, Runyankore, Swahili, English. BANNED Luganda words: Okukora, amaso, ekintu, obulungi, okusaba, oli otya, gyebale, katonda. NO MIXING. Clean words, no symbols."
+    else: lang_rule="Reply ONLY in English. NEVER use Rukiga, Runyankore, Luganda, Swahili. NO MIXING. Clean words, no symbols."; to_lang="english"
     if mode=="translate": task="Read ALL text in this photo exactly, then translate it to target language. First show ORIGINAL TEXT, then TRANSLATION."
     else: task="Look at this photo carefully like a teacher. 1 What do you see Describe it. 2 Answer any question in photo, if homework solve step by step. 3 If document explain what it means. 4 Give 2 tips."
     try:
@@ -175,8 +174,7 @@ def scan_image():
         r=requests.post("https://api.groq.com/openai/v1/chat/completions",headers=hd,json=payload,timeout=40); j=r.json()
         if "choices" in j:
             result=clean_text(j["choices"][0]["message"]["content"])
-            # SAVE scan too
-            ch=load(CF,{}); 
+            ch=load(CF,{})
             if cid not in ch: ch[cid]=[]
             ch[cid].append({"who":"user","text":"[PHOTO SCAN] "+mode+" in "+to_lang,"time":datetime.now().strftime("%Y-%m-%d %H:%M:%S")})
             ch[cid].append({"who":"ai","text":result,"time":datetime.now().strftime("%Y-%m-%d %H:%M:%S")}); save(CF,ch)
@@ -203,7 +201,7 @@ def translate():
     hd={"Authorization":"Bearer "+K,"Content-Type":"application/json"}
     for model_name in MODELS:
         try:
-            pl={"model":model_name,"messages":[{"role":"system","content":"Translate ONLY to "+to+" Never mix languages. Clean words only, no symbols."},{"role":"user","content":txt}],"temperature":0.2,"max_tokens":500}
+            pl={"model":model_name,"messages":[{"role":"system","content":"Translate ONLY to "+to+" Never mix languages. Clean words only, no symbols. Banned Luganda Swahili words."},{"role":"user","content":txt}],"temperature":0.2,"max_tokens":500}
             r=requests.post("https://api.groq.com/openai/v1/chat/completions",headers=hd,json=pl,timeout=25); j=r.json()
             if "choices" in j: return jsonify({"translated":clean_text(j["choices"][0]["message"]["content"]),"to":to})
         except: continue
